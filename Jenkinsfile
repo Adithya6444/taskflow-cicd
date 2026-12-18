@@ -13,7 +13,7 @@ pipeline {
     }
 
     environment {
-        DOCKERHUB_REPO = 'your-dockerhub-username/taskflow-cicd'
+        DOCKERHUB_REPO = 'fireadithya/taskflow-cicd'
         APP_VERSION    = '1.0.0'
     }
 
