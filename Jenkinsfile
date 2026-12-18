@@ -25,39 +25,35 @@ pipeline {
         }
 
         stage('Install & Test') {
-            agent {
-            }
             steps {
-                sh 'npm install'
-                sh 'npm test'
+                bat 'npm install'
+                bat 'npm test'
             }
         }
 
         stage('Build Docker Image') {
             steps {
-                sh '''
-                    docker build \
-                      --build-arg APP_VERSION="${APP_VERSION}" \
-                      --build-arg BUILD_NUMBER="${BUILD_NUMBER}" \
-                      -t "${DOCKERHUB_REPO}:${BUILD_NUMBER}" \
-                      -t "${DOCKERHUB_REPO}:latest" \
+                bat """
+                    docker build ^
+                      --build-arg APP_VERSION="${APP_VERSION}" ^
+                      --build-arg BUILD_NUMBER="${BUILD_NUMBER}" ^
+                      -t "${DOCKERHUB_REPO}:${BUILD_NUMBER}" ^
+                      -t "${DOCKERHUB_REPO}:latest" ^
                       .
-                '''
+                """
             }
         }
 
         stage('Push to Docker Hub') {
             steps {
                 withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-credentials',
+                    credentialsId: '34ed8fa3-cf13-4e1f-913d-b4f7dda21fd9',
                     usernameVariable: 'DOCKERHUB_USER',
                     passwordVariable: 'DOCKERHUB_TOKEN'
                 )]) {
-                    sh '''
-                        echo "${DOCKERHUB_TOKEN}" | docker login -u "${DOCKERHUB_USER}" --password-stdin
-                        docker push "${DOCKERHUB_REPO}:${BUILD_NUMBER}"
-                        docker push "${DOCKERHUB_REPO}:latest"
-                    '''
+                    bat 'echo %DOCKERHUB_TOKEN% | docker login -u %DOCKERHUB_USER% --password-stdin'
+                    bat "docker push ${DOCKERHUB_REPO}:${BUILD_NUMBER}"
+                    bat "docker push ${DOCKERHUB_REPO}:latest"
                 }
             }
         }
@@ -66,28 +62,24 @@ pipeline {
     post {
         success {
             script {
-                notifySlack('SUCCESS', '#2eb67d')
+                notifySlack('SUCCESS', 'good')
             }
         }
         failure {
             script {
-                notifySlack('FAILED', '#e01e5a')
+                notifySlack('FAILED', 'danger')
             }
         }
         cleanup {
-            sh '''
-                docker logout || true
-                docker rmi "${DOCKERHUB_REPO}:${BUILD_NUMBER}" "${DOCKERHUB_REPO}:latest" || true
-            '''
+            bat 'docker logout || exit /b 0'
+            bat "docker rmi ${DOCKERHUB_REPO}:${BUILD_NUMBER} ${DOCKERHUB_REPO}:latest || exit /b 0"
             deleteDir()
         }
     }
 }
 
 def notifySlack(String status, String color) {
-    withCredentials([string(credentialsId: 'slack-webhook-url', variable: 'SLACK_URL')]) {
-        def payload = """{"attachments":[{"color":"${color}","text":"*TaskFlow CI ${status}*\\n${env.JOB_NAME} #${env.BUILD_NUMBER} (${currentBuild.durationString.replace(' and counting', '')})\\nImage: ${env.DOCKERHUB_REPO}:${env.BUILD_NUMBER}\\n<${env.BUILD_URL}|Open build>"}]}"""
-        writeFile file: 'slack.json', text: payload
-        sh 'curl -sS -X POST -H "Content-type: application/json" --data @slack.json "$SLACK_URL"'
-    }
+    def duration = currentBuild.durationString.replace(' and counting', '')
+    def msg = "TaskFlow CI ${status}: ${env.JOB_NAME} #${env.BUILD_NUMBER} (${duration}) | Image: ${env.DOCKERHUB_REPO}:${env.BUILD_NUMBER} | ${env.BUILD_URL}"
+    slackSend(color: color, message: msg)
 }
