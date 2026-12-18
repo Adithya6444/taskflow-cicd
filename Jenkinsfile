@@ -26,11 +26,6 @@ pipeline {
 
         stage('Install & Test') {
             agent {
-                docker {
-                    image 'node:20-alpine'
-                    args '-e HOME=/tmp'
-                    reuseNode true
-                }
             }
             steps {
                 sh 'npm install'
